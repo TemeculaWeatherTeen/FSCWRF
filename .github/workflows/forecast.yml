@@ -1,6 +1,8 @@
 name: forecast
 
 on:
+  schedule:
+    - cron: "0 0,6,12,18 * * *"
   workflow_dispatch:
     inputs:
       cycle:
@@ -11,7 +13,7 @@ on:
         description: "Forecast length"
         required: true
         type: choice
-        default: "6"
+        default: "168"
         options: ["6", "24", "48", "72", "168"]
 
 permissions:
@@ -74,8 +76,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     env:
       IMAGE: ${{ needs.image.outputs.image }}
-      FORECAST_HOURS: ${{ inputs.forecast_hours }}
-      REQUESTED_CYCLE: ${{ inputs.cycle }}
+      FORECAST_HOURS: ${{ inputs.forecast_hours || '168' }}
+      REQUESTED_CYCLE: ${{ inputs.cycle || '' }}
       # GFS subset: must stay wider than the model domain (136W-113W, 29N-38N).
       GFS_LEFTLON: "-140"
       GFS_RIGHTLON: "-109"
@@ -125,7 +127,7 @@ jobs:
 
       # Takes about 90 s, so only when the space is needed.
       - name: Reclaim runner disk
-        if: steps.geo.outputs.cache-hit != 'true' || inputs.forecast_hours > 48
+        if: steps.geo.outputs.cache-hit != 'true' || inputs.forecast_hours > 48 || github.event_name == 'schedule'
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
 
       - name: Install plotting packages
