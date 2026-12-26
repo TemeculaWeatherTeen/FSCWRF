@@ -149,9 +149,8 @@ def plot_fcst(files, outdir, cycle):
         wspd[0] = seen["wind"]
         observed.add("wind")
 
-    tlo = np.floor(np.nanmin(t2f) / 5) * 5
-    thi = np.ceil(np.nanmax(t2f) / 5) * 5
-    wmax = max(30.0, np.ceil(np.nanmax(wspd) / 10) * 10)
+    # Fixed scales, so frames drawn at different times during a run match.
+    tlo, thi, wmax = 20, 110, 60
     pcolors = plt.cm.YlGnBu(np.linspace(0.25, 1.0, len(PRECIP_LEVELS) - 1))
     pcmap = ListedColormap(pcolors)
     pnorm = BoundaryNorm(PRECIP_LEVELS, pcmap.N, clip=True)
@@ -160,6 +159,9 @@ def plot_fcst(files, outdir, cycle):
     step = max(1, lon.shape[1] // 16)
 
     def frame(i, key, title, draw):
+        path = os.path.join(outdir, f"{key}_f{i:02d}.png")
+        if os.path.exists(path):  # already drawn earlier in this run
+            return
         fig, ax = plt.subplots(figsize=(8.2, 6.6), dpi=110)
         ax.set_facecolor("#f4f4f4")
         mesh = draw(ax, i)
@@ -169,7 +171,7 @@ def plot_fcst(files, outdir, cycle):
         ax.set_title(f"{title}{' (observed)' if i == 0 and key in observed else ''}\nWRF {dxkm:g} km | GFS init {cycle[:8]} {cycle[8:]}Z | "
                      f"+{lead_hours[i]:03d} h | valid {valid:%Y-%m-%d %H:%M} UTC", fontsize=9)
         fig.tight_layout()
-        fig.savefig(os.path.join(outdir, f"{key}_f{i:02d}.png"))
+        fig.savefig(path)
         plt.close(fig)
 
     def draw_t2(ax, i):
