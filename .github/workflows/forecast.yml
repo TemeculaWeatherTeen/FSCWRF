@@ -15,7 +15,7 @@ on:
         options: ["6", "24", "48", "72", "168"]
 
 permissions:
-  contents: write   # per-frame uploads to a prerelease
+  contents: write   # live branch updates
   packages: write   # WRF image in GHCR
   pages: write
   id-token: write
@@ -83,11 +83,6 @@ jobs:
       GFS_BOTTOMLAT: "26"
       GFS_REQUEST_PAUSE: "2"
     steps:
-      - name: Reclaim runner disk
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
-          df -h /
-
       - uses: actions/checkout@v4
 
       - name: Select GFS cycle and history interval
@@ -128,6 +123,11 @@ jobs:
             static/domain.png
           key: geo-${{ hashFiles('config/domain.env', 'config/namelist.wps.template', 'scripts/make_geo.sh') }}
 
+      # Takes about 90 s, so only when the space is needed.
+      - name: Reclaim runner disk
+        if: steps.geo.outputs.cache-hit != 'true' || inputs.forecast_hours > 48
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+
       - name: Install plotting packages
         run: python3 -m pip install -q numpy netCDF4 matplotlib
 
@@ -160,15 +160,15 @@ jobs:
           set -euo pipefail
           mkdir -p "output/$CYCLE"
           rm -f forecast.done
-          bash scripts/publish_wrf_frames.sh & publisher=$!
+          bash scripts/publish_wrf_live.sh & publisher=$!
           rc=0
           docker run --rm --shm-size=1g \
             -e CYCLE -e FORECAST_HOURS -e HISTORY_INTERVAL -e GFS_REQUEST_PAUSE \
             -e GFS_LEFTLON -e GFS_RIGHTLON -e GFS_TOPLAT -e GFS_BOTTOMLAT \
             -e WRF_NTASKS=4 \
             -v "$PWD":/work "$IMAGE" bash /work/scripts/run_forecast.sh || rc=$?
-          touch forecast.done
-          wait "$publisher" || echo "::warning::Frame publishing failed"
+          echo "$rc" > forecast.done
+          wait "$publisher" || echo "::warning::Live publishing failed"
           exit "$rc"
 
       - name: Make outputs readable
